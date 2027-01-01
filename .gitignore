@@ -1,0 +1,5 @@
+sde/
+logs/
+*.log
+*.o
+*.so
