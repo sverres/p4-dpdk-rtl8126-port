@@ -1,0 +1,49 @@
+{
+    "chip_list": [
+        {
+            "id": "asic-0",
+            "chip_family": "dpdk",
+            "instance": 0
+        }
+    ],
+    "instance": 0,
+    "p4_devices": [
+        {
+            "device-id": 0,
+            "eal-args": "bf_switchd -l 0,1 -n 4 -d /home/orangepi/p4-dpdk-rtl8126-port/sde/install/lib/dpdk/pmds-27.0 -a 0000:31:00.0 -a 0000:61:00.0",
+            "debug-cli": "enable",
+            "mempools": [
+                {
+                    "name": "MEMPOOL0",
+                    "buffer_size": 9472,
+                    "pool_size": 2048,
+                    "cache_size": 256,
+                    "numa_node": 0
+                }
+            ],
+            "p4_programs": [
+                {
+                    "program-name": "simple_l3",
+                    "bfrt-config": "share/dpdk/simple_l3/bf-rt.json",
+                    "port-config": "/home/orangepi/p4-dpdk-rtl8126-port/configs/ports.json",
+                    "p4_pipelines": [
+                        {
+                            "p4_pipeline_name": "pipe",
+                            "core_id": 1,
+                            "numa_node": 0,
+                            "context": "share/dpdk/simple_l3/pipe/context.json",
+                            "config": "share/dpdk/simple_l3/pipe/simple_l3.spec",
+                            "pipe_scope": [
+                                0,
+                                1,
+                                2,
+                                3
+                            ],
+                            "path": "share/dpdk/simple_l3"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

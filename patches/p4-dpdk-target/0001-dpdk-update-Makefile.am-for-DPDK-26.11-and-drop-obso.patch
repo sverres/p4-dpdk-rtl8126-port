@@ -1,0 +1,173 @@
+From 83e5df5bdaa712e7814de829ce27d578183f57ea Mon Sep 17 00:00:00 2001
+From: Sverre Stikbakke <sverre.stikbakke@gmail.com>
+Date: Fri, 1 Jan 2027 15:33:27 +0100
+Subject: [PATCH 1/2] dpdk: update Makefile.am for DPDK 26.11 and drop obsolete
+ 22.07 patch
+
+---
+ src/lld/dpdk/Makefile.am                      | 32 +++++++--
+ src/lld/dpdk/apply_patch.sh                   | 65 -------------------
+ ...-header-file-to-install-include-path.patch | 31 ---------
+ 3 files changed, 25 insertions(+), 103 deletions(-)
+ delete mode 100755 src/lld/dpdk/apply_patch.sh
+ delete mode 100644 src/lld/dpdk/patch/0001-Copy-required-header-file-to-install-include-path.patch
+
+diff --git a/src/lld/dpdk/Makefile.am b/src/lld/dpdk/Makefile.am
+index 8cc21b3..c23e8e6 100644
+--- a/src/lld/dpdk/Makefile.am
++++ b/src/lld/dpdk/Makefile.am
+@@ -1,18 +1,36 @@
+ export libdir
+ all:
+-	$(shell ./apply_patch.sh > /dev/null 2>&1)
+-	stat dpdk_src/build > /dev/null 2>&1 || \
+-        (cd dpdk_src && meson -Dprefix=$(prefix) -Dtests=false -Ddefault_library=shared \
+-	 -Dexamples='' -Denable_kmods=false -Denable_docs=false -Denable_driver_sdk=false \
+-	 -Ddisable_drivers=dma/*,raw/*,compress/*,crypto/*,event/*,baseband/* -Dbuildtype=release build && \
+-	cd build && ninja -j4 && ninja install)
++	test -d dpdk_src/build || \
++		(plat_opt=""; \
++		if [ "$$(uname -m)" = "aarch64" ]; then plat_opt="-Dplatform=generic"; fi; \
++		cd dpdk_src && meson setup \
++			-Dprefix=$(prefix) \
++			-Dlibdir=lib \
++			$$plat_opt \
++			-Ddefault_library=shared \
++			-Dbuildtype=release \
++			-Dexamples='' \
++			-Denable_docs=false \
++			-Denable_driver_sdk=false \
++			-Ddisable_apps=test \
++			-Ddisable_drivers=dma/*,raw/*,compress/*,crypto/*,event/*,baseband/* \
++			build && \
++		ninja -C build -j$$(nproc) && \
++		ninja -C build install)
++	install -d $(prefix)/include
++	install -m 644 dpdk_src/lib/pipeline/rte_swx_pipeline_spec.h \
++		dpdk_src/lib/pipeline/rte_swx_pipeline_internal.h \
++		$(prefix)/include/
+ 	$(MAKE) -C infra install_dir=$(prefix)
++	install -d $(libdir)
+ 	cp infra/build/dpdk_infra.so $(libdir)/libdpdk_infra.so
+ install:
+ 	echo "Nothing to be done in install"
+ uninstall:
+ 	rm -rf $(libdir)/libdpdk_infra.so
+-	rm -rf $(libdir)/librte*
++	rm -rf $(libdir)/librte* $(libdir)/dpdk
++	rm -f $(prefix)/include/rte_swx_pipeline_spec.h \
++		$(prefix)/include/rte_swx_pipeline_internal.h
+ clean:
+ 	cd dpdk_src && rm -rf build
+ 	$(MAKE) -C infra clean
+diff --git a/src/lld/dpdk/apply_patch.sh b/src/lld/dpdk/apply_patch.sh
+deleted file mode 100755
+index fae7fb5..0000000
+--- a/src/lld/dpdk/apply_patch.sh
++++ /dev/null
+@@ -1,65 +0,0 @@
+-#!/bin/bash
+-##
+-## Copyright(c) 2021 Intel Corporation.
+-##
+-## Licensed under the Apache License, Version 2.0 (the "License");
+-## you may not use this file except in compliance with the License.
+-## You may obtain a copy of the License at
+-##
+-## http://www.apache.org/licenses/LICENSE-2.0
+-##
+-## Unless required by applicable law or agreed to in writing, software
+-## distributed under the License is distributed on an "AS IS" BASIS,
+-## WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-## See the License for the specific language governing permissions and
+-## limitations under the License.
+-##
+-
+-apply_patch()
+-{
+-	local
+-  PATCH_FILES=(0001-Copy-required-header-file-to-install-include-path.patch)
+-
+-	DPDK_PATH=${PWD}
+-	DPDK_SRC_PATH="${DPDK_PATH}"/dpdk_src
+-	DPDK_PATCH_PATH="${DPDK_PATH}"/patch
+-	DPDK_SRC_GIT_FILE="${DPDK_SRC_PATH}"/.git
+-
+-	# Skip patching if branch is already compiled.
+-	if [ -d "${DPDK_SRC_PATH}/build" ]; then
+-		exit 1;
+-	fi
+-	# Need to check .git in dpdk_src. There are some cases where we remove .git after patch
+-	# apply and start the compilaltion.
+-	if [ -e ${DPDK_SRC_GIT_FILE} ]; then
+-		# Let's clean all the changes
+-		(cd "${DPDK_SRC_PATH}"; git clean -xfd; git checkout *)
+-
+-		# Validate and apply the patch
+-		for i in "${PATCH_FILES[@]}"; do
+-			if [ -e "${DPDK_PATCH_PATH}/${i}" ]; then
+-				(cd "${DPDK_SRC_PATH}"; git apply "${DPDK_PATCH_PATH}/${i}")
+-			fi
+-		done
+-	else
+-		# This is special case where we don't have .git dir. For example sandbox
+-		# doesn't copy git releated files. As a workaround we have to apply the
+-		# patch using <patch -p1>
+-
+-		# Let's clean all the changes
+-		for i in "${PATCH_FILES[@]}"; do
+-			if [ -e "${DPDK_PATCH_PATH}/${i}" ]; then
+-				(cd "${DPDK_SRC_PATH}"; patch --no-backup-if-mismatch -p1 -Rfs -r - < "${DPDK_PATCH_PATH}/${i}")
+-			fi
+-		done
+-
+-		# Validate and apply the patch
+-		for i in "${PATCH_FILES[@]}"; do
+-			if [ -e "${DPDK_PATCH_PATH}/${i}" ]; then
+-				(cd "${DPDK_SRC_PATH}"; patch -p1 < "${DPDK_PATCH_PATH}/${i}")
+-			fi
+-		done
+-	fi
+-}
+-
+-apply_patch
+diff --git a/src/lld/dpdk/patch/0001-Copy-required-header-file-to-install-include-path.patch b/src/lld/dpdk/patch/0001-Copy-required-header-file-to-install-include-path.patch
+deleted file mode 100644
+index bdef981..0000000
+--- a/src/lld/dpdk/patch/0001-Copy-required-header-file-to-install-include-path.patch
++++ /dev/null
+@@ -1,31 +0,0 @@
+-From 788286ae56f40b3da2b9214d032cd8bbc92600b8 Mon Sep 17 00:00:00 2001
+-From: Venkata Suresh Kumar P <venkata.suresh.kumar.p@intel.com>
+-Date: Mon, 13 Mar 2023 11:00:52 +0000
+-Subject: [PATCH] Copy required header file to install/include path
+-
+-Adding required header file names in meson.build file
+-to copy into $SDE_INSTALL/include path.
+-this patch is required only for SDE, no need to push
+-this patch to dpdk opensource.
+-
+-Signed-off-by: Anand Sunkad <anand.sunkad@intel.com>
+----
+- lib/pipeline/meson.build | 2 ++
+- 1 file changed, 2 insertions(+)
+-
+-diff --git a/lib/pipeline/meson.build b/lib/pipeline/meson.build
+-index fd5e0dc6bb..33061802db 100644
+---- a/lib/pipeline/meson.build
+-+++ b/lib/pipeline/meson.build
+-@@ -20,6 +20,8 @@ headers = files(
+-         'rte_pipeline.h',
+-         'rte_port_in_action.h',
+-         'rte_table_action.h',
+-+        'rte_swx_pipeline_spec.h',
+-+        'rte_swx_pipeline_internal.h',
+-         'rte_swx_ipsec.h',
+-         'rte_swx_pipeline.h',
+-         'rte_swx_extern.h',
+--- 
+-2.25.1
+-
+-- 
+2.43.0
+
