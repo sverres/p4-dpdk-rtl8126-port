@@ -8,6 +8,9 @@ Made in order to use poll mode drivers on Orange Pi 6 Plus with P4 software swit
 ## Bash scripts
 
 ```code
-bootstrap_workspace.sh   - clone DPDK and p4-dpdk-target repos and more
-export_patches.sh        - apply patches on cloned repos
+bootstrap_workspace.sh	- clone DPDK and p4-dpdk-target repos and more
+export_patches.sh	- used to create the patches 
+apply_patches.sh	- apply patches on cloned repos
 ```
+
+
